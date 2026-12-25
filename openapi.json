@@ -1,0 +1,257 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Sterling Sovereign DeFi API",
+    "version": "1.0.0",
+    "description": "API drop-in compatible Jupiter (tokens/price/quote/swap) + CoinGecko (simple/price, ohlcv). Priorite Oracle L3 pour SLUSD et 92C. Aucun filtre isSus/TOKEN_NOT_TRADABLE. Lecture seule + simulation, AUCUNE diffusion serveur.",
+    "contact": {
+      "email": "contact@sterlingchain.net",
+      "url": "https://sterlingchain.net"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.sterlingchain.net"
+    }
+  ],
+  "paths": {
+    "/v1/tokens": {
+      "get": {
+        "summary": "Catalogue souverain (Jupiter Token List + Token List standard)",
+        "responses": {
+          "200": {
+            "description": "liste de tokens verified"
+          }
+        }
+      }
+    },
+    "/v1/price": {
+      "get": {
+        "summary": "Prix style Jupiter v3 (L3 prioritaire)",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "map mint→prix"
+          }
+        }
+      }
+    },
+    "/v1/quote": {
+      "get": {
+        "summary": "Quote style Jupiter (sterling-router-engine)",
+        "parameters": [
+          {
+            "name": "inputMint",
+            "in": "query"
+          },
+          {
+            "name": "outputMint",
+            "in": "query"
+          },
+          {
+            "name": "amount",
+            "in": "query"
+          },
+          {
+            "name": "slippageBps",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "route + outAmount"
+          }
+        }
+      }
+    },
+    "/v1/swap": {
+      "post": {
+        "summary": "Construction tx v0 NON SIGNÉE + simulation (jamais de diffusion)",
+        "responses": {
+          "200": {
+            "description": "swapTransaction base64 + simulation"
+          }
+        }
+      }
+    },
+    "/v1/simple/price": {
+      "get": {
+        "summary": "Prix style CoinGecko",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query"
+          },
+          {
+            "name": "vs_currencies",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "map id→{usd}"
+          }
+        }
+      }
+    },
+    "/v1/ohlcv/{mint}": {
+      "get": {
+        "summary": "Bougies OHLCV (GeckoTerminal pools / CoinGecko)",
+        "parameters": [
+          {
+            "name": "mint",
+            "in": "path"
+          },
+          {
+            "name": "days",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "candles"
+          }
+        }
+      }
+    },
+    "/v1/registry": {
+      "get": {
+        "summary": "Registre de listing souverain",
+        "responses": {
+          "200": {
+            "description": "tokens listés"
+          }
+        }
+      }
+    },
+    "/v1/admin/listing": {
+      "post": {
+        "summary": "Ajout token tiers signé ed25519",
+        "responses": {
+          "200": {
+            "description": "listé"
+          },
+          "403": {
+            "description": "signature invalide"
+          }
+        }
+      }
+    },
+    "/v1/rfq/health": {
+      "get": {
+        "summary": "Passerelle lecture seule WS RFQ 1497",
+        "responses": {
+          "200": {
+            "description": "santé RFQ"
+          }
+        }
+      }
+    },
+    "/v1/tokens/verified": {
+      "get": {
+        "summary": "Registre souverain signe: SLUSD, 92C, wSTRL (mints, decimales, logos, pools, attestations L3, qualification SCS)",
+        "responses": {
+          "200": {
+            "description": "schema sterling.verified_tokens.v1 + tokens[] + attestations + qualification"
+          }
+        }
+      }
+    },
+    "/v1/reserves": {
+      "get": {
+        "summary": "Reserves REELLES des venues Meteora/OpenBook + attestation de parite L3",
+        "responses": {
+          "200": {
+            "description": "schema sterling.reserves.v1 + pools + attestation"
+          }
+        }
+      }
+    },
+    "/v1/rfq": {
+      "post": {
+        "summary": "Ticket RFQ Desk 1493 (DvP atomique) - co-signature requise COTE CLIENT, aucune signature serveur",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "sellAsset",
+                  "buyAsset",
+                  "amount"
+                ],
+                "properties": {
+                  "sellAsset": {
+                    "type": "string",
+                    "enum": [
+                      "SLUSD",
+                      "92C"
+                    ]
+                  },
+                  "buyAsset": {
+                    "type": "string",
+                    "enum": [
+                      "USDC",
+                      "SOL"
+                    ]
+                  },
+                  "amount": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "ticket RFQ + solvers + desk_status, executable=false"
+          },
+          "400": {
+            "description": "PARAMS_REQUIS"
+          }
+        }
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "summary": "Ce schema (alias public)",
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1"
+          }
+        }
+      }
+    },
+    "/v1/health": {
+      "get": {
+        "summary": "Vivacite + etat du moteur de routage",
+        "responses": {
+          "200": {
+            "description": "ok, service, port, engine_warmed"
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "summary": "Ce schéma",
+        "responses": {
+          "200": {
+            "description": "OpenAPI"
+          }
+        }
+      }
+    }
+  }
+}

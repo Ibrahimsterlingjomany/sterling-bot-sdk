@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sterling-bot-sdk"
+version = "1.1.0"
+description = "Sovereign Sterling Chain L3 router SDK for Solana bots (SLUSD / 92C). Zero dependencies. Unsigned transactions: your wallet signs and pays."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Sterling Ibrahim Jomany", email = "contact@sterlingchain.net" }]
+keywords = ["solana", "sterling", "slusd", "92c", "meteora", "openbook", "dex", "bot", "sdk"]
+dependencies = []
+
+[project.urls]
+Homepage = "https://sterlingchain.net"
+Documentation = "https://api.sterlingchain.net/public-sdk/README.md"
+Repository = "https://github.com/Ibrahimsterlingjomany/sterling-bot-sdk"
+Swap = "https://sterlingchain.net/swap"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["sterling_bot_sdk*"]

@@ -1,0 +1,47 @@
+{
+  "name": "@sterlingchain/bot-sdk",
+  "version": "1.1.0",
+  "description": "Sovereign Sterling Chain L3 router SDK for Solana bots — buy/sell SLUSD and 92C via Meteora DLMM / OpenBook v2. Unsigned transactions: your wallet signs and pays.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "openapi.json"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "license": "MIT",
+  "keywords": [
+    "solana",
+    "sterling",
+    "slusd",
+    "92c",
+    "meteora",
+    "openbook",
+    "dex",
+    "bot",
+    "sdk",
+    "actions",
+    "blinks"
+  ],
+  "author": "Sterling Ibrahim Jomany <contact@sterlingchain.net>",
+  "homepage": "https://sterlingchain.net/swap",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ibrahimsterlingjomany/sterling-bot-sdk.git"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {},
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "smoke": "node dist/index.js --smoke"
+  },
+  "bugs": {
+    "email": "contact@sterlingchain.net"
+  }
+}
