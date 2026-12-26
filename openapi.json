@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Sterling Sovereign DeFi API",
-    "version": "1.0.0",
-    "description": "API drop-in compatible Jupiter (tokens/price/quote/swap) + CoinGecko (simple/price, ohlcv). Priorite Oracle L3 pour SLUSD et 92C. Aucun filtre isSus/TOKEN_NOT_TRADABLE. Lecture seule + simulation, AUCUNE diffusion serveur.",
+    "version": "1.2.0",
+    "description": "API drop-in compatible Jupiter (tokens/price/quote/swap + prioritizationFeeLamports) + CoinGecko (simple/price, ohlcv) + flux prix SSE /v1/stream/prices + Solana Actions/Blinks + MCP. Priorite Oracle L3 pour SLUSD et 92C. Aucun filtre isSus/TOKEN_NOT_TRADABLE. Lecture seule + simulation, AUCUNE diffusion serveur.",
     "contact": {
       "email": "contact@sterlingchain.net",
       "url": "https://sterlingchain.net"
@@ -74,12 +74,67 @@
     },
     "/v1/swap": {
       "post": {
-        "summary": "Construction tx v0 NON SIGNÉE + simulation (jamais de diffusion)",
+        "summary": "Construction tx v0 NON SIGNEE + simulation Mainnet (jamais de diffusion). Drop-in Jupiter: prioritizationFeeLamports / computeUnitPriceMicroLamports.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["userPublicKey"],
+                "properties": {
+                  "userPublicKey": { "type": "string", "description": "Adresse Solana du wallet qui signe et paie" },
+                  "quoteResponse": { "type": "object", "description": "Reponse /v1/quote (inputMint, outputMint, inAmount)" },
+                  "inputMint": { "type": "string" },
+                  "outputMint": { "type": "string" },
+                  "amount": { "type": "string", "description": "Montant en atomes" },
+                  "wrapAndUnwrapSol": { "type": "boolean", "default": true },
+                  "prioritizationFeeLamports": { "description": "Frais MAX de priorite (entier lamports) ou 'auto'", "oneOf": [{ "type": "integer", "minimum": 0 }, { "type": "string", "enum": ["auto"] }] },
+                  "computeUnitPriceMicroLamports": { "type": "integer", "minimum": 0, "description": "Prix explicite par CU (prioritaire)" },
+                  "computeUnitLimit": { "type": "integer", "minimum": 1, "description": "CU limit explicite (sinon derive de la simulation)" }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "swapTransaction base64 + simulation"
+            "description": "swapTransaction base64 + lastValidBlockHeight + outAmount + priceImpactPct + priorityApplied + simulation. broadcast=false, signature_serveur=false."
           }
         }
+      }
+    },
+    "/v1/stream/prices": {
+      "get": {
+        "summary": "Flux prix temps reel (Server-Sent Events). Pousse SLUSD/92C + spread/reserves toutes les 5 s, heartbeat 15 s.",
+        "responses": {
+          "200": {
+            "description": "text/event-stream: event 'prices' + data JSON {ts, prices{SLUSD,92C}, venues{pool_2,pool_5,6aKy,F8k7}, spread_bps_6aKy}",
+            "content": { "text/event-stream": { "schema": { "type": "string" } } }
+          }
+        }
+      }
+    },
+    "/v1/actions/swap": {
+      "get": {
+        "summary": "Solana Action / Blink: metadonnee d'achat SLUSD/92C en 1 clic (X-Action-Version 2.1.3)",
+        "responses": { "200": { "description": "icon, title, label, links.actions" } }
+      },
+      "post": {
+        "summary": "Solana Action: construit la tx NON SIGNEE d'achat (account = wallet). Simulation Mainnet.",
+        "responses": { "200": { "description": "transaction base64 + message" }, "400": { "description": "account/asset/amount invalide" } }
+      }
+    },
+    "/actions.json": {
+      "get": {
+        "summary": "Solana Actions discovery (rules pathPattern -> apiPath)",
+        "responses": { "200": { "description": "rules[]" } }
+      }
+    },
+    "/.well-known/mcp.json": {
+      "get": {
+        "summary": "Decouverte MCP / agents IA (transport, tools, repository, manifest)",
+        "responses": { "200": { "description": "schema sterling.mcp_discovery.v1" } }
       }
     },
     "/v1/simple/price": {

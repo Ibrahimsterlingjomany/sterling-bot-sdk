@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sterling-bot-sdk"
-version = "1.1.0"
+version = "1.2.0"
 description = "Sovereign Sterling Chain L3 router SDK for Solana bots (SLUSD / 92C). Zero dependencies. Unsigned transactions: your wallet signs and pays."
 readme = "README.md"
 requires-python = ">=3.9"

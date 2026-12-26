@@ -10,7 +10,7 @@ import urllib.parse
 import urllib.request
 
 BASE = "https://api.sterlingchain.net"
-UA = {"User-Agent": "SterlingMCP/1.0", "Content-Type": "application/json"}
+UA = {"User-Agent": "SterlingMCP/1.2", "Content-Type": "application/json"}
 
 TOOLS = [
     {"name": "get_verified_tokens", "description": "Sovereign registry: SLUSD and 92C mints, decimals, pools, L3 attestations.",
@@ -23,10 +23,13 @@ TOOLS = [
      "inputSchema": {"type": "object", "required": ["inputMint", "outputMint", "amount"],
                      "properties": {"inputMint": {"type": "string"}, "outputMint": {"type": "string"},
                                     "amount": {"type": "string"}, "slippageBps": {"type": "integer", "default": 50}}}},
-    {"name": "build_swap_tx", "description": "POST /v1/swap -> UNSIGNED base64 Solana transaction. The client wallet signs and pays.",
+    {"name": "build_swap_tx", "description": "POST /v1/swap -> UNSIGNED base64 Solana transaction. The client wallet signs and pays. Drop-in Jupiter: prioritizationFeeLamports (int or 'auto') / computeUnitPriceMicroLamports.",
      "inputSchema": {"type": "object", "required": ["quoteResponse", "userPublicKey"],
                      "properties": {"quoteResponse": {"type": "object"}, "userPublicKey": {"type": "string"},
-                                    "wrapAndUnwrapSol": {"type": "boolean", "default": True}}}},
+                                    "wrapAndUnwrapSol": {"type": "boolean", "default": True},
+                                    "prioritizationFeeLamports": {"description": "Max priority fee in lamports (int) or 'auto'"},
+                                    "computeUnitPriceMicroLamports": {"type": "integer", "minimum": 0},
+                                    "computeUnitLimit": {"type": "integer", "minimum": 1}}}},
 ]
 
 
@@ -51,9 +54,13 @@ def call(name, args):
         return http("/v1/quote", {"inputMint": args["inputMint"], "outputMint": args["outputMint"],
                                   "amount": str(args["amount"]), "slippageBps": args.get("slippageBps", 50)})
     if name == "build_swap_tx":
-        return http("/v1/swap", body={"quoteResponse": args["quoteResponse"],
-                                      "userPublicKey": args["userPublicKey"],
-                                      "wrapAndUnwrapSol": args.get("wrapAndUnwrapSol", True)})
+        body = {"quoteResponse": args["quoteResponse"],
+                "userPublicKey": args["userPublicKey"],
+                "wrapAndUnwrapSol": args.get("wrapAndUnwrapSol", True)}
+        for k in ("prioritizationFeeLamports", "computeUnitPriceMicroLamports", "computeUnitLimit"):
+            if args.get(k) is not None:
+                body[k] = args[k]
+        return http("/v1/swap", body=body)
     raise ValueError("outil inconnu: " + name)
 
 
@@ -79,7 +86,7 @@ def main():
         i, m, p = req.get("id"), req.get("method"), req.get("params") or {}
         if m == "initialize":
             reply(i, {"protocolVersion": "2024-11-05", "capabilities": {"tools": {}},
-                      "serverInfo": {"name": "sterlingchain", "version": "1.1.0"}})
+                      "serverInfo": {"name": "sterlingchain", "version": "1.2.0"}})
         elif m == "notifications/initialized":
             continue
         elif m == "tools/list":

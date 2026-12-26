@@ -67,18 +67,59 @@ class SterlingBot:
                          body={"sellAsset": sell_asset, "buyAsset": buy_asset, "amount": amount})
 
     def build_swap_transaction(self, quote_response: dict, user_public_key: str,
-                               wrap_and_unwrap_sol: bool = True):
+                               wrap_and_unwrap_sol: bool = True,
+                               prioritization_fee_lamports=None,
+                               compute_unit_price_micro_lamports=None,
+                               compute_unit_limit=None):
         """POST /v1/swap -> transaction Solana base64 NON SIGNEE.
 
         Le wallet du bot signe et paie en Mainnet. Le serveur ne signe JAMAIS.
-        Retourne: swapTransaction, executable, lastValidBlockHeight, route,
-        expectedOutAmount, simulation.
+        Drop-in Jupiter: prioritization_fee_lamports (int ou 'auto') et/ou
+        compute_unit_price_micro_lamports reglent la priorite Solana du bot.
+        Retourne: swapTransaction, executable, lastValidBlockHeight, outAmount,
+        priceImpactPct, priorityApplied, route, simulation.
         """
-        return self._req("/v1/swap", method="POST", body={
+        body = {
             "quoteResponse": quote_response,
             "userPublicKey": user_public_key,
             "wrapAndUnwrapSol": wrap_and_unwrap_sol,
-        })
+        }
+        if prioritization_fee_lamports is not None:
+            body["prioritizationFeeLamports"] = prioritization_fee_lamports
+        if compute_unit_price_micro_lamports is not None:
+            body["computeUnitPriceMicroLamports"] = compute_unit_price_micro_lamports
+        if compute_unit_limit is not None:
+            body["computeUnitLimit"] = compute_unit_limit
+        return self._req("/v1/swap", method="POST", body=body)
+
+    def stream_prices(self, on_price, max_events=None, timeout=60):
+        """GET /v1/stream/prices (SSE). Appelle on_price(snapshot) toutes les 5 s.
+
+        Stdlib uniquement. max_events borne le nombre d'evenements (None=infini).
+        Retourne le nombre d'evenements recus. Fermeture propre du socket.
+        """
+        url = self.base + "/v1/stream/prices"
+        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/event-stream"})
+        n = 0
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            buf = b""
+            while True:
+                chunk = r.read(1024)
+                if not chunk:
+                    break
+                buf += chunk
+                while b"\n\n" in buf:
+                    frame, buf = buf.split(b"\n\n", 1)
+                    for line in frame.decode("utf-8", errors="replace").split("\n"):
+                        if line.startswith("data: "):
+                            try:
+                                on_price(json.loads(line[6:]))
+                                n += 1
+                            except Exception:
+                                pass
+                    if max_events is not None and n >= max_events:
+                        return n
+        return n
 
     def get_openapi(self):
         return self._req("/v1/openapi.json")
@@ -111,7 +152,17 @@ def _smoke() -> int:
           "| lastValidBlockHeight", sw.get("lastValidBlockHeight"),
           "| expectedOut", sw.get("expectedOutAmount"))
     ok += 1
-    print("SMOKE", ok, "/6")
+    swp = b.build_swap_transaction(q, "4vUFufp4Smj71HafZcxwmMWdN8LLmwp1LDdemT1EY8Ei",
+                                   prioritization_fee_lamports=100000)
+    pa = swp.get("priorityApplied") or {}
+    print("swap+priorite: mode", pa.get("mode"), "| cuPrice", pa.get("computeUnitPriceMicroLamports"),
+          "| priceImpactPct", swp.get("priceImpactPct"), "| sim", (swp.get("simulation") or {}).get("ok"))
+    ok += 1
+    received = []
+    n = b.stream_prices(lambda snap: received.append(snap), max_events=1, timeout=20)
+    print("SSE events:", n, "| prix SLUSD:", (received[0].get("prices", {}).get("SLUSD", {}) if received else {}).get("usd"))
+    ok += 1
+    print("SMOKE", ok, "/8")
     return 0
 
 

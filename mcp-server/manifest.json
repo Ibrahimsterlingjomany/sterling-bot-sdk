@@ -1,6 +1,6 @@
 {
   "name": "sterlingchain",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Sovereign Sterling Chain L3 router for Solana: buy/sell SLUSD and 92C via Meteora DLMM / OpenBook v2. Unsigned transactions only.",
   "homepage": "https://sterlingchain.net",
   "contact": "contact@sterlingchain.net",

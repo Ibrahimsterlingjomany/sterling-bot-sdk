@@ -63,9 +63,59 @@ class SterlingBot {
     requestRfq(sellAsset, buyAsset, amount) {
         return this.req('/v1/rfq', undefined, { method: 'POST', body: JSON.stringify({ sellAsset, buyAsset, amount }) });
     }
-    /** POST /v1/swap -> tx Solana base64 NON SIGNEE. Le wallet du bot signe et paie. */
-    buildSwapTransaction(quoteResponse, userPublicKey, wrapAndUnwrapSol = true) {
-        return this.req('/v1/swap', undefined, { method: 'POST', body: JSON.stringify({ quoteResponse, userPublicKey, wrapAndUnwrapSol }) });
+    /** POST /v1/swap -> tx Solana base64 NON SIGNEE. Le wallet du bot signe et paie.
+     *  Drop-in Jupiter: `priority` regle prioritizationFeeLamports (entier|'auto') /
+     *  computeUnitPriceMicroLamports. Retourne swapTransaction, lastValidBlockHeight,
+     *  outAmount, priceImpactPct, priorityApplied. */
+    buildSwapTransaction(quoteResponse, userPublicKey, wrapAndUnwrapSol = true, priority) {
+        const body = { quoteResponse, userPublicKey, wrapAndUnwrapSol };
+        if (priority?.prioritizationFeeLamports !== undefined)
+            body.prioritizationFeeLamports = priority.prioritizationFeeLamports;
+        if (priority?.computeUnitPriceMicroLamports !== undefined)
+            body.computeUnitPriceMicroLamports = priority.computeUnitPriceMicroLamports;
+        if (priority?.computeUnitLimit !== undefined)
+            body.computeUnitLimit = priority.computeUnitLimit;
+        return this.req('/v1/swap', undefined, { method: 'POST', body: JSON.stringify(body) });
+    }
+    /** GET /v1/stream/prices (SSE). Pousse un snapshot toutes les 5 s.
+     *  Retourne { close } pour arreter proprement (zero fuite). Node >= 18 (fetch natif). */
+    streamPrices(onPrice, opts) {
+        const ctl = new AbortController();
+        if (opts?.signal)
+            opts.signal.addEventListener('abort', () => ctl.abort());
+        (async () => {
+            try {
+                const r = await fetch(this.base + '/v1/stream/prices', { headers: { Accept: 'text/event-stream', 'User-Agent': 'SterlingBotSDK/1.2 (+https://sterlingchain.net)' }, signal: ctl.signal });
+                if (!r.ok || !r.body)
+                    throw new Error('HTTP ' + r.status);
+                const reader = r.body.getReader();
+                const dec = new TextDecoder();
+                let buf = '';
+                for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done)
+                        break;
+                    buf += dec.decode(value, { stream: true });
+                    let idx;
+                    while ((idx = buf.indexOf('\n\n')) >= 0) {
+                        const chunk = buf.slice(0, idx);
+                        buf = buf.slice(idx + 2);
+                        const dataLine = chunk.split('\n').find(l => l.startsWith('data: '));
+                        if (dataLine) {
+                            try {
+                                onPrice(JSON.parse(dataLine.slice(6)));
+                            }
+                            catch { /* ligne non-JSON */ }
+                        }
+                    }
+                }
+            }
+            catch (e) {
+                if (!ctl.signal.aborted)
+                    opts?.onError?.(e instanceof Error ? e : new Error(String(e)));
+            }
+        })();
+        return { close: () => ctl.abort() };
     }
     getOpenApi() { return this.req('/v1/openapi.json'); }
     health() { return this.req('/v1/health'); }
@@ -88,6 +138,16 @@ if (typeof process !== 'undefined' && process.argv?.includes('--smoke')) {
         console.log('rfq:', r.id, 'executable:', r.executable, 'desk:', r.desk_status);
         const sw = await b.buildSwapTransaction(q, 'CMqD45Kq5oukPvaMDhzav5RxJqZb1xME1MmV71CzCeTw');
         console.log('swap: executable', sw.executable, '| bytes', sw.sizeBytes, '| lastValidBlockHeight', sw.lastValidBlockHeight, '| expectedOut', sw.expectedOutAmount);
-        console.log('SMOKE 6/6');
+        const swp = await b.buildSwapTransaction(q, '4vUFufp4Smj71HafZcxwmMWdN8LLmwp1LDdemT1EY8Ei', true, { prioritizationFeeLamports: 100000 });
+        console.log('swap+priorite: mode', swp.priorityApplied?.mode, '| cuPrice', swp.priorityApplied?.computeUnitPriceMicroLamports, '| priceImpactPct', swp.priceImpactPct, '| sim', swp.simulation?.ok);
+        await new Promise((resolve) => {
+            let n = 0;
+            const h = b.streamPrices((snap) => { n++; console.log('SSE prix SLUSD:', snap.prices?.SLUSD?.usd, '| venues:', Object.keys(snap.venues || {}).join(',')); if (n >= 1) {
+                h.close();
+                resolve();
+            } }, { onError: () => resolve() });
+            setTimeout(() => { h.close(); resolve(); }, 12000);
+        });
+        console.log('SMOKE 8/8');
     })().catch(e => { console.error('SMOKE_ECHEC', String(e).slice(0, 200)); process.exit(1); });
 }

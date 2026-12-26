@@ -71,6 +71,46 @@ const sw = await bot.buildSwapTransaction(q, '<YOUR_SOLANA_ADDRESS>');
 // sw.swapTransaction -> VersionedTransaction.deserialize -> sign -> send
 ```
 
+### Drop-in Jupiter — priority fees (v1.2.0)
+
+`POST /v1/swap` accepts the standard Jupiter priority fields. The server injects
+`ComputeBudgetProgram` instructions into the unsigned tx (CU limit derived from the
+Mainnet simulation), so your bot controls its own Solana inclusion speed:
+
+```ts
+const sw = await bot.buildSwapTransaction(q, '<YOUR_SOLANA_ADDRESS>', true, {
+  prioritizationFeeLamports: 100_000,     // max priority fee (lamports) — or 'auto'
+  // computeUnitPriceMicroLamports: 5000, // explicit price per CU (wins if set)
+});
+// sw.swapTransaction (base64 unsigned) · sw.lastValidBlockHeight · sw.outAmount
+// sw.priceImpactPct · sw.priorityApplied { mode, computeUnitLimit, computeUnitPriceMicroLamports }
+```
+
+```python
+sw = bot.build_swap_transaction(q, "<YOUR_SOLANA_ADDRESS>",
+                                prioritization_fee_lamports=100_000)  # or "auto"
+```
+
+Standard response fields guaranteed: `swapTransaction`, `lastValidBlockHeight`,
+`outAmount`, `priceImpactPct`. Headers on `/v1/*`: `Access-Control-Allow-Origin: *`,
+`X-RateLimit-Limit`, `X-Sterling-Router: sovereign-l3`.
+
+### Real-time price stream (SSE, v1.2.0)
+
+`GET /v1/stream/prices` pushes SLUSD/92C prices + spread/reserves every 5 s
+(heartbeat 15 s, clean disconnect). Listen continuously instead of polling `/v1/price`:
+
+```ts
+const h = bot.streamPrices((snap) => {
+  console.log(snap.prices.SLUSD.usd, snap.prices['92C'].usd, snap.venues.pool_2);
+});
+// later: h.close();
+```
+
+```python
+bot.stream_prices(lambda snap: print(snap["prices"]["SLUSD"]["usd"]), max_events=10)
+```
+
 ## Python — 3 lines (zero dependency)
 
 ```python

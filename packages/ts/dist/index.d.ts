@@ -55,6 +55,49 @@ export interface QuoteResponse {
     provenance: string;
     note?: string;
 }
+/** Drop-in Jupiter: reglage de la priorite Solana par le bot (directive 26/12/2026). */
+export interface SwapPriority {
+    /** Frais MAX de priorite en lamports (entier) ou 'auto' (p75 des frais recents). */
+    prioritizationFeeLamports?: number | 'auto';
+    /** Prix explicite par compute-unit en micro-lamports (prioritaire si fourni). */
+    computeUnitPriceMicroLamports?: number;
+    /** CU limit explicite (sinon derive de la simulation Mainnet, marge 20%). */
+    computeUnitLimit?: number;
+}
+export interface SwapResponse {
+    swapTransaction: string;
+    executable: boolean;
+    lastValidBlockHeight: number;
+    recentBlockhash: string;
+    route: any[];
+    expectedOutAmount: string;
+    outAmount: string;
+    priceImpactPct: string;
+    sizeBytes: number;
+    ixCount: number;
+    simulation: any;
+    priorityApplied: {
+        mode: string;
+        computeUnitLimit: number;
+        computeUnitPriceMicroLamports: number;
+        prioritizationFeeLamports: number | null;
+        source: string;
+    } | null;
+    broadcast: false;
+    signature_serveur: false;
+}
+/** Snapshot pousse par GET /v1/stream/prices (SSE, toutes les 5 s). */
+export interface PriceSnapshot {
+    ts: string;
+    parity_target_usd: number;
+    prices: Record<string, {
+        usd: number | null;
+        provenance: string;
+    }>;
+    venues: Record<string, any>;
+    spread_bps_6aKy: number | null;
+    provenance: string;
+}
 export declare class SterlingBot {
     private base;
     private timeoutMs;
@@ -80,20 +123,19 @@ export declare class SterlingBot {
     getQuote(inputMint: string, outputMint: string, amount: number | string, slippageBps?: number): Promise<QuoteResponse>;
     /** Ticket RFQ Desk 1493 (DvP). Co-signature requise COTE CLIENT. */
     requestRfq(sellAsset: 'SLUSD' | '92C', buyAsset: 'USDC' | 'SOL', amount: number): Promise<any>;
-    /** POST /v1/swap -> tx Solana base64 NON SIGNEE. Le wallet du bot signe et paie. */
-    buildSwapTransaction(quoteResponse: QuoteResponse | any, userPublicKey: string, wrapAndUnwrapSol?: boolean): Promise<{
-        swapTransaction: string;
-        executable: boolean;
-        lastValidBlockHeight: number;
-        recentBlockhash: string;
-        route: any[];
-        expectedOutAmount: string;
-        sizeBytes: number;
-        ixCount: number;
-        simulation: any;
-        broadcast: false;
-        signature_serveur: false;
-    }>;
+    /** POST /v1/swap -> tx Solana base64 NON SIGNEE. Le wallet du bot signe et paie.
+     *  Drop-in Jupiter: `priority` regle prioritizationFeeLamports (entier|'auto') /
+     *  computeUnitPriceMicroLamports. Retourne swapTransaction, lastValidBlockHeight,
+     *  outAmount, priceImpactPct, priorityApplied. */
+    buildSwapTransaction(quoteResponse: QuoteResponse | any, userPublicKey: string, wrapAndUnwrapSol?: boolean, priority?: SwapPriority): Promise<SwapResponse>;
+    /** GET /v1/stream/prices (SSE). Pousse un snapshot toutes les 5 s.
+     *  Retourne { close } pour arreter proprement (zero fuite). Node >= 18 (fetch natif). */
+    streamPrices(onPrice: (snap: PriceSnapshot) => void, opts?: {
+        signal?: AbortSignal;
+        onError?: (e: Error) => void;
+    }): {
+        close: () => void;
+    };
     getOpenApi(): Promise<any>;
     health(): Promise<any>;
 }
